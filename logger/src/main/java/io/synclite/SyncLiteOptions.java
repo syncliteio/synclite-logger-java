@@ -34,6 +34,9 @@ import java.util.Properties;
 import org.apache.log4j.Logger;
 
 public class SyncLiteOptions {
+	static final long DEFAULT_LOG_SEGMENT_PAGE_SIZE = 512;
+	static final long ADAPTIVE_LOG_SEGMENT_PAGE_SIZE = 16_384;
+	static final long ADAPTIVE_LOG_SEGMENT_PROMOTION_RECORD_COUNT = 100_000;
 	//*****IMPORTANT*********
 	//WHEN YOU ADD A NEW MEMBER VARIABLE HERE, MAKE SURE TO HANDLE IT IN copy METHOD
 	//TODO: DO this in a better way , using object clone ?
@@ -47,7 +50,8 @@ public class SyncLiteOptions {
 	private long logSegmentSwitchDurationThresholdMs = 5000;
 	private long logSegmentShippingFrequencyMs = 5000;
 	//private long logSegmentPageSize = 32768;
-	private long logSegmentPageSize = 512;
+	private long logSegmentPageSize = DEFAULT_LOG_SEGMENT_PAGE_SIZE;
+	private boolean logSegmentPageSizeSpecified;
 	private long maxInlinedLogArgs = 16;
 	private boolean usePreCreatedDataBackup = false;
 	private boolean vacuumDataBackup = true;
@@ -130,6 +134,7 @@ public class SyncLiteOptions {
 		copy.logQueueSize = this.logQueueSize;
 		copy.logSegmentFlushBatchSize = this.logSegmentFlushBatchSize;
 		copy.logSegmentPageSize = this.logSegmentPageSize;
+		copy.logSegmentPageSizeSpecified = this.logSegmentPageSizeSpecified;
 		copy.logSegmentShippingFrequencyMs = this.logSegmentShippingFrequencyMs;
 		copy.logSegmentSwitchDurationThresholdMs = this.logSegmentSwitchDurationThresholdMs;
 		copy.logSegmentSwitchLogCountThreshold = this.logSegmentSwitchLogCountThreshold;
@@ -507,10 +512,24 @@ public class SyncLiteOptions {
 			throw new SQLException("SyncLite : Invalid log segment page size specified. Value must be between [512, 65536].");
 		}
 		logSegmentPageSize = pageSize;
+		logSegmentPageSizeSpecified = true;
 	}
 
 	public long getLogSegmentPageSize() {
 		return logSegmentPageSize;
+	}
+
+	boolean isLogSegmentPageSizeAdaptive() {
+		return !logSegmentPageSizeSpecified;
+	}
+
+	long getNextLogSegmentPageSize(long completedSegmentLogCount) {
+		if (!isLogSegmentPageSizeAdaptive()) {
+			return logSegmentPageSize;
+		}
+		return completedSegmentLogCount >= ADAPTIVE_LOG_SEGMENT_PROMOTION_RECORD_COUNT
+				? ADAPTIVE_LOG_SEGMENT_PAGE_SIZE
+				: DEFAULT_LOG_SEGMENT_PAGE_SIZE;
 	}
 
 	public static SyncLiteOptions loadFromFile(Path propsPath) throws SQLException{

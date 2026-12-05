@@ -239,7 +239,8 @@ abstract class SQLLogger extends Thread {
 
 	private final void doSwitchLogSegment() throws SQLException {
 		finishCurrentLogSegment();
-		createNewLogSegment(this.logSegmentSequenceNumber.get() + 1);
+		long nextPageSize = options.getNextLogSegmentPageSize(logSegmentLogCount);
+		createNewLogSegment(this.logSegmentSequenceNumber.get() + 1, nextPageSize);
 		this.logSegmentSequenceNumber.addAndGet(1);
 		this.logSegmentLogCount = 0;
 
@@ -470,11 +471,15 @@ abstract class SQLLogger extends Thread {
 
 	protected abstract String getDataBackupSuffix();
 
-	private final void createNewLogSegment(long seqNum) throws SQLException {
-		initLogSegment(seqNum);
+	private final void createNewLogSegment(long seqNum, long pageSize) throws SQLException {
+		initLogSegment(seqNum, pageSize);
 	}
 
 	private final void initLogSegment(long seqNum) throws SQLException {
+		initLogSegment(seqNum, options.getLogSegmentPageSize());
+	}
+
+	private final void initLogSegment(long seqNum, long pageSize) throws SQLException {
 		this.logPath = logSegmentPlacer.getLogSegmentPath(this.dbPath, seqNum);
 		String url = "jdbc:sqlite:" + logPath;
 		logTableConn = DriverManager.getConnection(url);
@@ -487,7 +492,7 @@ abstract class SQLLogger extends Thread {
 			stmt.execute("pragma locking_mode = exclusive;");
 			stmt.execute("pragma temp_store = memory;");
 			stmt.execute("pragma mmap_size = 0;");
-			stmt.execute("pragma page_size = " + options.getLogSegmentPageSize()+ ";");
+			stmt.execute("pragma page_size = " + pageSize + ";");
 			stmt.execute(createLogTableSqlTemplate.replace("$1", argList));
 			stmt.execute(dropMetadataTableSql);
 			stmt.execute(createMetadataTableSql);
